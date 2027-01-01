@@ -640,6 +640,7 @@
             android:authorities="${applicationId}.androidx-startup"
             android:exported="false"
             android:process="${applicationId}"
+            tools:ignore="MissingClass"
             tools:node="merge" />
 
         <meta-data

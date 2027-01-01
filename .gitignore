@@ -18,3 +18,9 @@ package-lock.json
 .kotlin/
 .cxx
 .vscode
+/dist/
+*.jks
+*.keystore
+
+# Local agent skill links.
+/.agents/skills/
