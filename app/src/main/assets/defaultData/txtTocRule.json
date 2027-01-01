@@ -1,5 +1,14 @@
 [
   {
+    "id": -1000,
+    "enable": true,
+    "name": "统一 TXT 目录",
+    "rule": "(?m)^第[0-9]{4}章　[^\\r\\n\\u0085\\u2028\\u2029]+$",
+    "replacement": "String(result).replace(/^第[0-9]{4}章　/, \"\").trim()",
+    "example": "第0001章　原章节标题",
+    "serialNumber": -1000
+  },
+  {
     "id": -1,
     "enable": true,
     "name": "目录(去空白)",

@@ -2,6 +2,7 @@ package io.legado.app.ui.book.import.local
 
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.view.Menu
 import android.view.MenuItem
 import android.widget.CheckBox
@@ -11,6 +12,7 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.net.toUri
+import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -30,6 +32,7 @@ import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.localBook.LocalBookStorage
 import io.legado.app.model.localBook.RestoredLocalBooks
+import io.legado.app.model.localBook.bookStorageRoots
 import io.legado.app.ui.book.import.BaseImportBookActivity
 import io.legado.app.ui.book.import.showBookSaveFolderDialog
 import io.legado.app.ui.file.HandleFileContract
@@ -37,18 +40,21 @@ import io.legado.app.ui.widget.SelectActionBar
 import io.legado.app.utils.ArchiveUtils
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.dpToPx
+import io.legado.app.utils.exists
 import io.legado.app.utils.gone
 import io.legado.app.utils.isContentScheme
 import io.legado.app.utils.isUri
 import io.legado.app.utils.launch
 import io.legado.app.utils.putPrefInt
 import io.legado.app.utils.visible
+import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 /**
@@ -60,13 +66,17 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     SelectActionBar.CallBack {
 
     override val viewModel by viewModels<ImportBookViewModel>()
+    override val normalizeTxtTocOnArchiveImport: Boolean
+        get() = AppConfig.normalizeTxtTocOnImport
     private val adapter by lazy { ImportBookAdapter(this, this) }
     private var scanDocJob: Job? = null
     private var startReadJob: Job? = null
     private var isRecursiveScan = false
+    private var isScanning = false
 
     private val selectFolder = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
+            viewModel.scanningDevice = false
             AppConfig.importBookPath = uri.toString()
             initRootDoc(true)
         }
@@ -83,19 +93,8 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         lifecycleScope.launch {
             initView()
             initEvent()
-            // 手动选过应用默认目录且其中仍有书、且已有可用保存位置：跳过保存目录设置
-            val savedApp = AppConfig.importBookPath == LocalBookStorage.APP_FOLDER
-            val hasBooks = appDirHasBooks()
-            if (savedApp && !hasBooks) {
-                // 目录被删或为空：自愈标记，回到原有保存/浏览流程
-                AppConfig.importBookPath = null
-            }
-            val skipStorage = savedApp && hasBooks &&
-                !AppConfig.defaultBookTreeUri.isNullOrBlank()
-            if (!skipStorage) {
-                if (setBookStorage() && AppConfig.importBookPath.isNullOrBlank()) {
-                    AppConfig.importBookPath = AppConfig.defaultBookTreeUri
-                }
+            if (AppConfig.defaultBookTreeUri.isNullOrBlank()) {
+                AppConfig.defaultBookTreeUri = LocalBookStorage.APP_FOLDER
             }
             initData()
         }
@@ -110,14 +109,32 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         menu.findItem(R.id.menu_sort_name)?.isChecked = viewModel.sort == 0
         menu.findItem(R.id.menu_sort_size)?.isChecked = viewModel.sort == 1
         menu.findItem(R.id.menu_sort_time)?.isChecked = viewModel.sort == 2
+        menu.findItem(R.id.menu_normalize_txt_toc)?.isChecked = AppConfig.normalizeTxtTocOnImport
         return super.onMenuOpened(featureId, menu)
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        menu.findItem(R.id.menu_import_all)?.isEnabled = !isScanning && adapter.checkableCount > 0
+        return super.onPrepareOptionsMenu(menu)
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.menu_select_folder -> launchFolderSelector()
             R.id.menu_scan_folder -> scanFolder()
+            R.id.menu_scan_storage -> scanStorage()
+            R.id.menu_import_all -> {
+                if (!isScanning && adapter.checkableCount > 0) {
+                    adapter.selectAll(true)
+                    onClickSelectBarMainAction()
+                }
+            }
             R.id.menu_import_file_name -> alertImportFileName()
+            R.id.menu_normalize_txt_toc -> {
+                val enabled = !AppConfig.normalizeTxtTocOnImport
+                AppConfig.normalizeTxtTocOnImport = enabled
+                item.isChecked = enabled
+            }
             R.id.menu_local_book_save_path -> showBookSaveFolderDialog(R.string.local_book_save_path) {
                 localBookTreeSelect.launch(it)
             }
@@ -213,6 +230,9 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     }
 
     private fun initEvent() {
+        binding.tvEmptyMsg.setOnClickListener {
+            if (viewModel.scanningDevice && !isScanning) scanStorage()
+        }
         binding.tvGoBack.setOnClickListener {
             goBackDir()
         }
@@ -225,11 +245,16 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         lifecycleScope.launch {
             viewModel.dataFlow.conflate().collect { docs ->
                 adapter.setItems(docs)
+                binding.tvEmptyMsg.visibility = if (docs.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
             }
         }
     }
 
     private fun initRootDoc(changedFolder: Boolean = false) {
+        if (viewModel.scanningDevice) {
+            scanStorage()
+            return
+        }
         if (viewModel.rootDoc != null && !changedFolder) {
             upPath()
         } else {
@@ -284,6 +309,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
             binding.tvEmptyMsg.visible()
             return
         }
+        viewModel.scanningDevice = false
         if (persist) AppConfig.importBookPath = LocalBookStorage.APP_FOLDER
         viewModel.subDocs.clear()
         viewModel.rootDoc = FileDoc.fromFile(dir)
@@ -311,6 +337,60 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                 1 -> openAppDir(persist = true)
             }
         }
+    }
+
+    private fun scanStorage() {
+        PermissionsCompat.Builder()
+            .addPermissions(*Permissions.Group.STORAGE)
+            .rationale(R.string.scan_storage_permission)
+            .onGranted {
+                viewModel.scanningDevice = true
+                viewModel.subDocs.clear()
+                viewModel.rootDoc = null
+                isRecursiveScan = true
+                binding.tvGoBack.isEnabled = false
+                binding.tvPath.setText(R.string.scan_storage)
+                adapter.selected.clear()
+                adapter.clearItems()
+                val previousScan = scanDocJob
+                previousScan?.cancel()
+                scanDocJob = lifecycleScope.launch {
+                    previousScan?.join()
+                    isScanning = true
+                    invalidateOptionsMenu()
+                    binding.refreshProgressBar.isAutoLoading = true
+                    binding.tvEmptyMsg.setText(R.string.scanning_local_books)
+                    binding.tvEmptyMsg.visible()
+                    try {
+                        withContext(IO) {
+                            val roots = bookStorageRoots(
+                                Environment.getExternalStorageDirectory(),
+                                ContextCompat.getExternalFilesDirs(this@ImportBookActivity, null).filterNotNull(),
+                            )
+                            viewModel.scanStorage(roots)
+                        }
+                        binding.tvEmptyMsg.setText(R.string.no_local_books_found)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        binding.tvEmptyMsg.setText(R.string.scan_storage_failed)
+                        toastOnUi(error.localizedMessage ?: getString(R.string.scan_storage_failed))
+                    } finally {
+                        isScanning = false
+                        binding.refreshProgressBar.isAutoLoading = false
+                        invalidateOptionsMenu()
+                    }
+                }
+            }
+            .onDenied { showStoragePermissionMessage() }
+            .onError { showStoragePermissionMessage() }
+            .request()
+    }
+
+    private fun showStoragePermissionMessage() {
+        viewModel.scanningDevice = true
+        binding.tvEmptyMsg.setText(R.string.scan_storage_permission_denied)
+        binding.tvEmptyMsg.visible()
     }
 
     private fun initRootPath(rootUri: Uri) {
@@ -373,6 +453,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
 
     private fun upDocs(rootDoc: FileDoc) {
         isRecursiveScan = false
+        binding.tvEmptyMsg.setText(R.string.empty_msg_import_book)
         binding.tvEmptyMsg.gone()
         var path = rootDoc.name + File.separator
         var lastDoc = rootDoc
@@ -390,6 +471,10 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
      * 扫描当前文件夹及所有子文件夹
      */
     private fun scanFolder() {
+        if (viewModel.scanningDevice) {
+            scanStorage()
+            return
+        }
         viewModel.rootDoc?.let { doc ->
             isRecursiveScan = true
             adapter.clearItems()
@@ -443,6 +528,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
 
     override fun upCountView() {
         binding.selectActionBar.upCountView(adapter.selected.size, adapter.checkableCount)
+        invalidateOptionsMenu()
     }
 
     override fun startRead(fileDoc: FileDoc) {
@@ -455,7 +541,14 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                     ?: appDb.bookDao.getBookByFileName(fileDoc.name)
                         ?.takeUnless { LocalBookStorage.legacyFile(it) != null || RestoredLocalBooks.hasMapping(it) }
                     ?: return@launch
-                if (!RestoredLocalBooks.hasMapping(book)) {
+                val currentUri = if (book.bookUrl.isUri()) {
+                    book.bookUrl.toUri()
+                } else {
+                    Uri.fromFile(File(book.bookUrl))
+                }
+                val shouldRebind = !RestoredLocalBooks.hasMapping(book) &&
+                    (book.bookUrl == filePath || !FileDoc.fromUri(currentUri, false).exists())
+                if (shouldRebind) {
                     LocalBook.withParserCacheInvalidated(
                         book.bookUrl,
                         book.originName,

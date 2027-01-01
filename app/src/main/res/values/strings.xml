@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name_personal">Legado Local</string>
+    <string name="scan_storage">Scan phone storage</string>
+    <string name="import_all_local_books">Import all</string>
+    <string name="scan_storage_permission">Allow file access to scan phone storage for books. No folder selection is needed.</string>
+    <string name="scan_storage_permission_denied">File access is required to scan books. Tap to retry, or choose a folder from the toolbar.</string>
+    <string name="scanning_local_books">Scanning phone storage for books…</string>
+    <string name="no_local_books_found">No matching books found. Tap to scan again, or choose a folder from the toolbar.</string>
+    <string name="scan_storage_failed">Could not finish scanning. Tap to retry.</string>
+    <string name="normalize_txt_toc_on_import">Unify TXT TOC on import</string>
     <string name="paragraph_read_mode">Paragraph reading mode</string>
     <string name="paragraph_read_settings">Paragraph reading mode</string>
     <string name="paragraph_read_mode_summary">Screen reader enhancement with each paragraph and image as a separate focus.</string>

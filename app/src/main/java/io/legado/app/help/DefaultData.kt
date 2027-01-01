@@ -124,6 +124,15 @@ object DefaultData {
         appDb.txtTocRuleDao.insert(*txtTocRules.toTypedArray())
     }
 
+    fun ensureUnifiedTxtTocRule() {
+        val unifiedRule = txtTocRules.firstOrNull {
+            it.rule == io.legado.app.model.localBook.UnifiedTxtTocNormalizer.UNIFIED_RULE_REGEX
+        } ?: io.legado.app.model.localBook.UnifiedTxtTocNormalizer.defaultUnifiedTocRule()
+        if (appDb.txtTocRuleDao.all.none { it.rule == unifiedRule.rule }) {
+            appDb.txtTocRuleDao.insert(unifiedRule)
+        }
+    }
+
     fun importDefaultRssSources() {
         appDb.rssSourceDao.all
             .filter { it.sourceGroup == "legado" }

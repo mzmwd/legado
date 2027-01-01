@@ -496,6 +496,9 @@ class TextFile(private var book: Book) {
      */
     private fun getTocRule(content: String): TxtTocRule? {
         val rules = getTocRules() //.reversed() 改动num >= maxNum条件，不需要再反转
+        UnifiedTxtTocNormalizer.selectUnifiedTocRule(content, rules)?.let {
+            return it
+        }
         var maxNum = -1
         var mTocRule: TxtTocRule? = null
         for (tocRule in rules) {

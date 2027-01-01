@@ -391,6 +391,12 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             appCtx.putPrefString(PreferKey.bookImportFileName, value)
         }
 
+    var normalizeTxtTocOnImport: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.normalizeTxtTocOnImport, true)
+        set(value) {
+            appCtx.putPrefBoolean(PreferKey.normalizeTxtTocOnImport, value)
+        }
+
     var backupPath: String?
         get() = appCtx.getPrefString(PreferKey.backupPath)
         set(value) {

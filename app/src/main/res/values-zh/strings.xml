@@ -1,4 +1,13 @@
 <resources>
+    <string name="app_name_personal">阅读·本地</string>
+    <string name="scan_storage">扫描手机存储</string>
+    <string name="import_all_local_books">一键导入全部</string>
+    <string name="scan_storage_permission">授予文件访问权限后，将自动扫描手机存储中的书籍，无需选择文件夹。</string>
+    <string name="scan_storage_permission_denied">扫描书籍需要文件访问权限。点击重试授权，也可使用右上角文件夹图标手动选择目录。</string>
+    <string name="scanning_local_books">正在扫描手机存储中的书籍…</string>
+    <string name="no_local_books_found">未找到支持的书籍。点击重新扫描，也可使用右上角文件夹图标手动选择目录。</string>
+    <string name="scan_storage_failed">扫描未能完成，点击重试。</string>
+    <string name="normalize_txt_toc_on_import">导入时统一 TXT 目录</string>
     <string name="paragraph_read_mode">段落阅读模式</string>
     <string name="paragraph_read_settings">段落阅读模式</string>
     <string name="paragraph_read_mode_summary">无障碍读屏增强，每段正文与图片作为独立读屏焦点</string>

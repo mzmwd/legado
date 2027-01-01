@@ -18,6 +18,7 @@ import io.legado.app.exception.NoBooksDirException
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.exception.TocEmptyException
 import io.legado.app.help.AppWebDav
+import io.legado.app.help.DefaultData
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
@@ -41,6 +42,7 @@ import io.legado.app.lib.webdav.WebDavException
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.remote.RemoteBook
 import io.legado.app.utils.ArchiveUtils
+import io.legado.app.utils.EncodingDetect
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.GSON
@@ -379,6 +381,11 @@ object LocalBook {
                 action()
             }
 
+            fileName.endsWith(".txt", true) -> synchronized(TextFile) {
+                TextFile.clear()
+                action()
+            }
+
             else -> action()
         }
     }
@@ -388,6 +395,7 @@ object LocalBook {
         archiveFileUri: Uri,
         saveFileName: String? = null,
         onBookImported: (Book) -> Unit = {},
+        normalizeTxtToc: Boolean = false,
         filter: ((String) -> Boolean)? = null
     ): List<Book> {
         val archiveFileDoc = FileDoc.fromUri(archiveFileUri, false)
@@ -395,15 +403,16 @@ object LocalBook {
         if (files.isEmpty()) {
             throw NoStackTraceException(appCtx.getString(R.string.unsupport_archivefile_entry))
         }
-        return files.map {
-            saveBookFile(FileInputStream(it), saveFileName ?: it.name).let { uri ->
-                importFile(uri).apply {
-                    //附加压缩包名称 以便解压文件被删后再解压
-                    origin = "${BookType.localTag}::${archiveFileDoc.name}"
-                    addType(BookType.archive)
-                    save()
-                }.also(onBookImported)
-            }
+        return files.map { extractedFile ->
+            val targetName = saveFileName ?: extractedFile.name
+            val (savedUri, tocState) = saveArchiveEntry(extractedFile, targetName, normalizeTxtToc)
+            importFile(savedUri).apply {
+                //附加压缩包名称 以便解压文件被删后再解压
+                origin = "${BookType.localTag}::${archiveFileDoc.name}"
+                addType(BookType.archive)
+                applyUnifiedTocState(this, tocState, persist = false)
+                save()
+            }.also(onBookImported)
         }
     }
 
@@ -424,7 +433,11 @@ object LocalBook {
         return books
     }
 
-    fun importFiles(uris: List<Uri>, previews: Map<Uri, Book> = emptyMap()): Pair<Set<Uri>, List<Book>> {
+    fun importFiles(
+        uris: List<Uri>,
+        previews: Map<Uri, Book> = emptyMap(),
+        normalizeTxtToc: Boolean = false,
+    ): Pair<Set<Uri>, List<Book>> {
         val importedUris = linkedSetOf<Uri>()
         val importedBooks = mutableListOf<Book>()
         var firstError: Throwable? = null
@@ -432,11 +445,22 @@ object LocalBook {
             kotlin.runCatching {
                 val fileDoc = FileDoc.fromUri(uri, false)
                 if (ArchiveUtils.isArchive(fileDoc.name)) {
-                    importArchiveFile(uri, onBookImported = importedBooks::add) {
+                    importArchiveFile(
+                        archiveFileUri = uri,
+                        onBookImported = importedBooks::add,
+                        normalizeTxtToc = normalizeTxtToc,
+                    ) {
                         it.matches(AppPattern.bookFileRegex)
                     }
                 } else {
-                    importedBooks.add(importFile(uri, previews[uri]))
+                    importedBooks.add(
+                        importFileWithOptionalNormalization(
+                            uri = uri,
+                            fileDoc = fileDoc,
+                            preview = previews[uri],
+                            normalizeTxtToc = normalizeTxtToc,
+                        )
+                    )
                 }
             }.onSuccess {
                 importedUris.add(uri)
@@ -451,6 +475,126 @@ object LocalBook {
         }
         autoUploadToWebDav(importedBooks)
         return importedUris to importedBooks
+    }
+
+    private enum class UnifiedTxtImportState {
+        NONE,
+        ALREADY_UNIFIED,
+        NORMALIZED_UTF8,
+    }
+
+    private fun ensureDefaultBookTreeUri() {
+        if (AppConfig.defaultBookTreeUri.isNullOrBlank()) {
+            AppConfig.defaultBookTreeUri = LocalBookStorage.APP_FOLDER
+        }
+    }
+
+    private fun applyUnifiedTocState(
+        book: Book,
+        state: UnifiedTxtImportState,
+        persist: Boolean = true,
+    ) {
+        if (state == UnifiedTxtImportState.NONE) return
+        if (state == UnifiedTxtImportState.NORMALIZED_UTF8) {
+            book.charset = "UTF-8"
+        }
+        book.tocUrl = UnifiedTxtTocNormalizer.UNIFIED_TOC_URL
+        if (persist) {
+            book.save()
+        }
+        DefaultData.ensureUnifiedTxtTocRule()
+    }
+
+    private fun saveNormalizedTxtCopy(
+        normalized: UnifiedTxtTocNormalizer.NormalizeResult.Normalized,
+        fileName: String,
+    ): Uri {
+        ensureDefaultBookTreeUri()
+        val tempFile = File.createTempFile("legado-txt-norm-", ".tmp", appCtx.cacheDir)
+        try {
+            FileOutputStream(tempFile).use { normalized.writeUtf8BomLf(it) }
+            return saveBookFile(FileInputStream(tempFile), fileName)
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    private fun saveArchiveEntry(
+        extractedFile: File,
+        targetName: String,
+        normalizeTxtToc: Boolean,
+    ): Pair<Uri, UnifiedTxtImportState> {
+        if (normalizeTxtToc && UnifiedTxtTocNormalizer.isTxtFileName(targetName) && extractedFile.length() > 0L) {
+            try {
+                when (val result = UnifiedTxtTocNormalizer.normalize(
+                    extractedFile.readBytes(),
+                    EncodingDetect::getEncode,
+                )) {
+                    is UnifiedTxtTocNormalizer.NormalizeResult.Normalized -> {
+                        return saveNormalizedTxtCopy(result, targetName) to
+                            UnifiedTxtImportState.NORMALIZED_UTF8
+                    }
+
+                    is UnifiedTxtTocNormalizer.NormalizeResult.AlreadyUnified -> {
+                        ensureDefaultBookTreeUri()
+                        return saveBookFile(FileInputStream(extractedFile), targetName) to
+                            UnifiedTxtImportState.ALREADY_UNIFIED
+                    }
+
+                    is UnifiedTxtTocNormalizer.NormalizeResult.Skipped -> Unit
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                AppLog.put("规范化压缩包内 TXT 目录失败，改为原样导入: $targetName\n${error.localizedMessage}", error)
+            }
+        }
+        ensureDefaultBookTreeUri()
+        return saveBookFile(FileInputStream(extractedFile), targetName) to UnifiedTxtImportState.NONE
+    }
+
+    private fun importFileWithOptionalNormalization(
+        uri: Uri,
+        fileDoc: FileDoc,
+        preview: Book?,
+        normalizeTxtToc: Boolean,
+    ): Book {
+        if (!normalizeTxtToc || !UnifiedTxtTocNormalizer.isTxtFileName(fileDoc.name) || fileDoc.size <= 0L) {
+            return importFile(uri, preview)
+        }
+        val rawBytes = try {
+            uri.inputStream(appCtx).getOrThrow().use { it.readBytes() }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            AppLog.put("读取待规范化 TXT 失败，改为原样导入: ${fileDoc.name}\n${error.localizedMessage}", error)
+            return importFile(uri, preview)
+        }
+        return try {
+            when (val result = UnifiedTxtTocNormalizer.normalize(rawBytes, EncodingDetect::getEncode)) {
+                is UnifiedTxtTocNormalizer.NormalizeResult.Normalized -> {
+                    val savedUri = saveNormalizedTxtCopy(result, fileDoc.name)
+                    importFile(savedUri, preview).also {
+                        applyUnifiedTocState(it, UnifiedTxtImportState.NORMALIZED_UTF8)
+                    }
+                }
+
+                is UnifiedTxtTocNormalizer.NormalizeResult.AlreadyUnified -> {
+                    importFile(uri, preview).also {
+                        applyUnifiedTocState(it, UnifiedTxtImportState.ALREADY_UNIFIED)
+                    }
+                }
+
+                is UnifiedTxtTocNormalizer.NormalizeResult.Skipped -> {
+                    importFile(uri, preview)
+                }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            AppLog.put("规范化 TXT 目录失败，改为原样导入: ${fileDoc.name}\n${error.localizedMessage}", error)
+            importFile(uri, preview)
+        }
     }
 
     /**
@@ -588,7 +732,8 @@ object LocalBook {
                         ?: throw SecurityException("请重新设置书籍保存位置\nPermission Denial")
                 }
                 withParserCacheInvalidated(doc.uri, fileName) {
-                    appCtx.contentResolver.openOutputStream(doc.uri)!!.use { oStream ->
+                    (appCtx.contentResolver.openOutputStream(doc.uri, "wt")
+                        ?: appCtx.contentResolver.openOutputStream(doc.uri))!!.use { oStream ->
                         it.copyTo(oStream)
                     }
                 }

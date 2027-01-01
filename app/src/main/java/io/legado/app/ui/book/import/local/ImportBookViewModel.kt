@@ -11,7 +11,9 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.help.config.AppConfig
 import io.legado.app.model.localBook.LocalBook
+import io.legado.app.model.localBook.scanDeviceBooks
 import io.legado.app.utils.AlphanumComparator
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.delete
@@ -34,9 +36,11 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.withContext
 import java.util.Collections
+import java.io.File
 
 class ImportBookViewModel(application: Application) : BaseViewModel(application) {
     var rootDoc: FileDoc? = null
+    var scanningDevice = true
     val subDocs = arrayListOf<FileDoc>()
     var sort = context.getPrefInt(PreferKey.localBookImportSort)
     var dataCallback: DataCallback? = null
@@ -111,7 +115,10 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
             if (groupName != null && !appDb.bookGroupDao.canAddGroup) {
                 throw NoStackTraceException(context.getString(R.string.book_group_limit))
             }
-            val (importedUris, importedBooks) = LocalBook.importFiles(fileUris)
+            val (importedUris, importedBooks) = LocalBook.importFiles(
+                fileUris,
+                normalizeTxtToc = AppConfig.normalizeTxtTocOnImport,
+            )
             val groupError = groupName?.let { name ->
                 kotlin.runCatching {
                     appDb.runInTransaction {
@@ -184,6 +191,14 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
             dataCallback?.setItems(docList ?: arrayListOf(), shelfFiles)
         }.onError {
             context.toastOnUi("获取文件列表出错\n${it.localizedMessage}")
+        }
+    }
+
+    suspend fun scanStorage(roots: List<File>) {
+        val shelfFiles = loadShelfFiles()
+        dataCallback?.clear()
+        scanDeviceBooks(roots) { files ->
+            dataCallback?.addItems(files.map { FileDoc.fromFile(it) }, shelfFiles)
         }
     }
 

@@ -208,6 +208,7 @@ object PreferKey {
     const val enableRssReadRecord = "enableRssReadRecord"
     const val bookMetadataSync = "bookMetadataSync"
     const val localBookImportSort = "localBookImportSort"
+    const val normalizeTxtTocOnImport = "normalizeTxtTocOnImport"
     const val customWelcome = "customWelcome"
     const val welcomeShowTime = "welcomeShowTime"
     const val welcomeImage = "welcomeImagePath"

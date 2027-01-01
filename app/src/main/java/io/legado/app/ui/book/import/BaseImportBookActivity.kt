@@ -82,6 +82,9 @@ abstract class BaseImportBookActivity<VM : ViewModel> :
 
     abstract fun onSearchTextChange(newText: String?)
 
+    protected open val normalizeTxtTocOnArchiveImport: Boolean
+        get() = false
+
     protected fun startReadBook(book: Book) {
         startActivityForBook(book)
     }
@@ -122,7 +125,11 @@ abstract class BaseImportBookActivity<VM : ViewModel> :
         onSuccess: (Book) -> Unit
     ) {
         try {
-            LocalBook.importArchiveFile(fileDoc.uri, fileName) {
+            LocalBook.importArchiveFile(
+                archiveFileUri = fileDoc.uri,
+                saveFileName = fileName,
+                normalizeTxtToc = normalizeTxtTocOnArchiveImport,
+            ) {
                 it.contains(fileName)
             }.firstOrNull()?.run {
                 onSuccess.invoke(this)
