@@ -30,7 +30,6 @@ jobs:
     permissions:
       contents: write
     env:
-      LEGADO_SIGNING_KEY: ${{ runner.temp }}/legado-signing/release.jks
       GRADLE_OPTS: -Xmx512m -Dorg.gradle.daemon=false -Dorg.gradle.caching=true
       LEGADO_GRADLE_JVMARGS: -XX:+UseG1GC -Xmx6g -Xms512m -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8
       LEGADO_GRADLE_MAX_WORKERS: "4"
@@ -74,9 +73,11 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          mkdir -p "$(dirname "$LEGADO_SIGNING_KEY")"
+          signing_key="${RUNNER_TEMP}/legado-signing/release.jks"
+          mkdir -p "$(dirname "$signing_key")"
           test -n "$SIGNING_KEY_BASE64"
-          printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$LEGADO_SIGNING_KEY"
+          printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$signing_key"
+          echo "LEGADO_SIGNING_KEY=$signing_key" >> "$GITHUB_ENV"
 
       - name: Generate temporary pull request signing key
         if: github.event_name == 'pull_request'
@@ -84,10 +85,12 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          mkdir -p "$(dirname "$LEGADO_SIGNING_KEY")"
-          keytool -genkeypair -keystore "$LEGADO_SIGNING_KEY" \
+          signing_key="${RUNNER_TEMP}/legado-signing/release.jks"
+          mkdir -p "$(dirname "$signing_key")"
+          keytool -genkeypair -keystore "$signing_key" \
             -storepass pr-temp-pass -keypass pr-temp-pass -alias legado-personal \
             -keyalg RSA -keysize 3072 -validity 2 -dname 'CN=CI Test Only'
+          echo "LEGADO_SIGNING_KEY=$signing_key" >> "$GITHUB_ENV"
 
       - name: Build signed APK and validate
         id: version
@@ -138,7 +141,7 @@ jobs:
       - name: Remove signing key
         if: always()
         shell: bash
-        run: rm -f -- "$LEGADO_SIGNING_KEY"
+        run: rm -f -- "${RUNNER_TEMP}/legado-signing/release.jks"
 
       - name: Save Gradle cache
         if: always() && steps.gradle-cache.outputs.cache-hit != 'true'
