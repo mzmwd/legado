@@ -36,7 +36,7 @@
 ## 当前类对象的可使用的部分方法
 函数带有默认值的函数会自动重载，可以不填。  
 
-### [RssJsExtensions](https://github.com/LegadoTeam/legado/blob/main/app/src/main/java/io/legado/app/ui/rss/read/RssJsExtensions.kt)独有函数
+### [RssJsExtensions](https://github.com/LegadoTeam/legado/blob/master/app/src/main/java/io/legado/app/ui/rss/read/RssJsExtensions.kt)独有函数
 > 在订阅源`shouldOverrideUrlLoading`规则中使用  
 > 被下方`SourceLoginJsExtensions`类包含，也能使用这些函数  
 > 订阅添加跳转url拦截, js, 返回true拦截,js变量url,可以通过js打开url  
@@ -71,7 +71,7 @@ java.open(name: String, url: String? = null, title: String? = null, origin: Stri
 java.showPhoto(src: String)
 ```
 
-### [SourceLoginJsExtensions](https://github.com/LegadoTeam/legado/blob/main/app/src/main/java/io/legado/app/ui/login/SourceLoginJsExtensions.kt)独有函数
+### [SourceLoginJsExtensions](https://github.com/LegadoTeam/legado/blob/master/app/src/main/java/io/legado/app/ui/login/SourceLoginJsExtensions.kt)独有函数
 > 只在`登录界面按钮`被触发、`界面按钮的回调`事件、`发现按钮`函数、`图片链接click键`、`购买规则`中有效
 ```js
 //用内置浏览器打开本地html
@@ -733,12 +733,11 @@ function getContent(chapter, book, nextChapterUrl) {
 
 - `config` 是脚本声明的普通配置对象，例如读取 `config.bookSourceUrl`。
 - `source` 是数据库中的运行时书源对象，用于读取登录信息、登录请求头和持久化书源变量。
-- `sourceApi` 是 `source` 的兼容别名，供旧版脚本继续使用。
+- `sourceApi` 是访问运行时书源对象的兼容别名。
 
-新脚本不要再声明同名 `source` 配置对象，否则会覆盖运行时 `source` 绑定。旧版脚本的
-`var source = {...}` 仍可导入、保存和运行，并可继续通过 `sourceApi.getLoginInfo()` 等方法
-访问书源实体。脚本同时声明完整的 `config` 与旧版 `source` 配置时，导入以 `config` 为准；
-无关或未定义的 `config` 不影响旧版 `source` 导入。
+脚本配置使用 `config`。声明 `var source = {...}` 会覆盖运行时的 `source` 绑定，此时使用
+`sourceApi.getLoginInfo()` 等方法访问书源实体。导入时优先使用完整的 `config`，
+若 `config` 未定义或与书源无关，可使用 `source` 配置对象。
 
 ### config 常用字段
 
@@ -756,7 +755,7 @@ function getContent(chapter, book, nextChapterUrl) {
 |`jsLib`|公共 JavaScript 库文本|
 |`exploreUrl`|发现分类，支持 JSON 数组，或“名称::url”文本（换行或 `&&` 分隔）；与 `explore` 函数配对|
 |`loginUrl`|WebView 登录地址|
-|`loginUi`|旧版表单登录配置，与 `login` 函数配对；动态登录界面不要填写此字段|
+|`loginUi`|静态表单登录配置，与 `login` 函数配对；动态登录界面不要填写此字段|
 
 `bookSourceType` 的 `0` 到 `4` 是书源类型，不等于返回书籍对象中的 `type`。
 搜索结果和详情返回值里的 `type` 使用 `BookType` 位值：视频 `4`、文本 `8`、
@@ -784,7 +783,7 @@ function getContent(chapter, book, nextChapterUrl) {
 登录支持三种互斥的界面形态：
 
 - WebView 登录：`config.loginUrl` 填登录页地址，手动登录产生的 Cookie 会供后续请求使用。
-- 旧版表单登录：`config.loginUi` 填行数组，并实现顶层 `login()`。
+- 静态表单登录：`config.loginUi` 填行数组，并实现顶层 `login()`。
 - 动态登录界面：顶层实现 `loginUi(state)` 和 `loginAction(action, state, form)`，适合短信验证码、多步骤和动态字段。保存时会自动写入 v2 标记，不能同时填写 `config.loginUi`。
 
 ```js
@@ -849,7 +848,7 @@ function loginAction(action, state, form) {
 `type`。`origin`、`originName`、`originOrder` 由应用写入，脚本返回的同名值不会生效。
 `bookUrl` 不会自动补全相对地址，建议直接返回绝对地址。
 
-`exploreUrl` 可直接写数组，也可使用书源原有的文本格式。数组中的每项必须具有非空
+`exploreUrl` 可直接写数组，也可使用声明式书源的文本格式。数组中的每项必须具有非空
 `title`；空数组会被视为未配置发现，不要求实现 `explore`。
 
 #### getBookInfo
@@ -943,7 +942,7 @@ function getContentBatch(chapters, book) {
 
 `loginUi` 可直接写数组，也可写 JSON 字符串；数组中的每项必须具有非空 `name`。
 登录函数内可通过 `source.getLoginInfo()` 读取用户填写的数据，并使用
-`source.putLoginHeader(...)` 保存后续请求需要的登录头。旧版脚本可继续使用
+`source.putLoginHeader(...)` 保存后续请求需要的登录头。也可使用
 `sourceApi.getLoginInfo()` 和 `sourceApi.putLoginHeader(...)`。
 
 ### 段评
@@ -1059,7 +1058,7 @@ Java 方法。不要依赖某个方法名恰好回落到 `String.prototype`；�
 - 不要假设搜索、详情、目录和正文一定按固定顺序执行。
 - 同一个书源可能同时执行多个请求。
 - 持久状态使用 `cache.put/get`、`source.put/get` 或
-  `source.putVariable/getVariable`；旧版脚本中的 `sourceApi` 调用保持兼容。
+  `source.putVariable/getVariable`；`sourceApi` 支持同样的书源变量操作。
 
 脚本由 Rhino 执行。为保持兼容，优先使用模板中的 `function` 和 `var` 写法，
 不要依赖 `async/await`、Promise、`import`、`export` 等浏览器或模块运行时能力。

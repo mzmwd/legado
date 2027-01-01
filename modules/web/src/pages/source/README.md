@@ -1,34 +1,5 @@
-# legado_web_editor
+# 书源与订阅源编辑
 
-## 🚧开发注意
-
-如果你想要调试项目 请修改文件`.env.development`里`VITE_API`为阅读web服务ip
-
-## 路由
-
-/rssSource 订阅源编辑
-/rssSource 书源编辑
-
-## 🎨Project setup
-
-```
-pnpm i
-```
-
-### Compiles and hot-reloads for development
-
-```
-pnpm dev
-```
-
-### Compiles and minifies for production
-
-```
-pnpm build
-```
-
-### Lints and fixes files
-
-```
-pnpm lint:fix
-```
+在阅读 Web 服务中可通过 `/` 导航页进入，或直接使用 `/vue/index.html#/bookSource` 编辑书源、`/vue/index.html#/rssSource` 编辑订阅源（本地 `pnpm dev` 开发模式下为 `/#/bookSource` 和 `/#/rssSource`）。
+路由定义在 [sourceRouter.ts](../../router/sourceRouter.ts)，页面使用同源 API。
+开发命令、构建与内嵌资源同步见 [Web 端说明](../../../README.md)。

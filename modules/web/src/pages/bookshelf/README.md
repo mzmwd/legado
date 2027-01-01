@@ -1,33 +1,6 @@
-# 「阅读3.0」 web 端（已打包进阅读3.0，不能设置IP）
+# Web 书架与阅读
 
-本程序为「阅读3.0」的配套 web 端，需要保证手机和电脑在同一局域网内，然后手机端打开 web 服务。
+在 App 中开启 Web 服务，通过通知中的地址访问 `/` 导航页或直接打开 `/vue/index.html#/`（书架）与 `/vue/index.html#/chapter`（章节阅读）；本地 `pnpm dev` 开发模式下对应路由为 `/#/` 和 `/#/chapter`。
+阅读页提供阅读主题（含夜间模式）、字体与自定义字体、字号、间距、页面宽度、翻页速度和无限加载设置。
 
-~~在线地址 http://alanskycn.gitee.io/vip/reader/~~
-
-## 具体实现
-
-使用 Vue3 开发
-
-## 功能特性
-
-- 本地存储阅读记录与设置
-- 阅读主题切换
-- 夜间模式
-- 字号调节
-- 字体调节
-- 阅读宽度调节
-
-## 使用方法
-
-```shell
-pnpm install
-#安装项目
-pnpm dev
-#开发模式
-pnpm build
-#打包
-pnpm lint:fix
-#格式化代码
-```
-
-- 调试的时候可以修改.env.development里面的地址连接手机端调试
+路由定义在 [bookRouter.ts](../../router/bookRouter.ts)。开发和资源同步见 [Web 端说明](../../../README.md)。

@@ -1,14 +1,14 @@
-# 阅读[API](/app/src/main/java/io/legado/app/api/controller)
+# 阅读[API](app/src/main/java/io/legado/app/api/controller)
 
-## 对于[Web](/app/src/main/java/io/legado/app/web/)的配置
+## 对于[Web](app/src/main/java/io/legado/app/web/)的配置
 
 您需要先在设置中启用"Web 服务"。
 
 网络范围和登录要求分别设置，修改开关不会主动启动服务。
 
 - 「允许局域网访问 Web 服务」默认开启。HTTP 和 WebSocket 分别使用设置的端口和下一个端口，默认为 `1122` 和 `1123`。启动时绑定当前 Wi-Fi 或以太网的私有 IPv4 地址，关闭局域网访问或没有可用地址时仅监听 `127.0.0.1`。以通知显示的地址为准。
-- 「Web 统一登录」默认关闭。打开网页可直接查看书架。原有「访问令牌保护」默认开启，仍保护书源写入、搜索、调试、HTTP 日志等接口和 WebSocket，具体接口见 `GET /llms.txt`。Web 与 MCP 访问令牌共用，关闭访问令牌保护会同时影响这些接口与独立的 MCP 服务。
-- 开启统一登录后，即使关闭原有令牌保护，除登录页和登录请求外，Web 页面、接口、资源与 WebSocket 都要求登录会话或有效令牌。未登录时，网页跳转登录页，其他请求返回 401。来源违规、权限不足或未开启统一登录时令牌校验失败返回 403。
+- 「Web 统一登录」默认关闭。打开网页可直接查看书架。「访问令牌保护」默认开启，保护书源写入、搜索、调试、HTTP 日志等接口和 WebSocket，具体接口见 `GET /llms.txt`。Web 与 MCP 访问令牌共用，关闭访问令牌保护会同时影响这些接口与独立的 MCP 服务。
+- 开启统一登录后，即使关闭访问令牌保护，除登录页和登录请求外，Web 页面、接口、资源与 WebSocket 都要求登录会话或有效令牌。未登录时，网页跳转登录页，其他请求返回 401。来源违规、权限不足或未开启统一登录时令牌校验失败返回 403。
 - 无论开关如何设置，备份、删除、恢复和覆盖式导入必须显式提供令牌，除备份导出外还需开启「危险操作开关」。
 
 > 未开启统一登录时，同一网络的其他设备也可访问书架。HTTP 和 WS 明文传输，请仅在可信局域网短时使用，不要转发到公网。
@@ -19,9 +19,9 @@
 
 `GET /getJsSourceApiTokenRequired` 的响应头 `X-Legado-Web-Login` 表示是否启用统一登录。返回的 `data` 为布尔值，表示书源等受保护操作是否要求认证。开启统一登录时，查询本身也需要认证。
 
-令牌有两种模式：手动令牌留空时，每次启动 Web/MCP 服务都会自动轮换，客户端应重新读取令牌；手动填写后固定不变、不再轮换，且手动令牌以加密形式保存在应用私有偏好中（Android Keystore），不会写入外部目录。清除应用数据或更换设备后 Keystore 密钥会失效，手动令牌会回退为自动模式。自动令牌默认明文镜像到 `Android/data/<包名>/files/api_token.txt`，便于 `adb shell cat` 读取（可在「其它设置」关闭镜像；该文件对同机有存储权限的应用可读）。设置页会显示并可复制当前生效的令牌。
+令牌有两种模式：手动令牌留空时，每次启动 Web/MCP 服务都会自动轮换，客户端应重新读取令牌；手动填写后使用固定令牌，且手动令牌以加密形式保存在应用私有偏好中（Android Keystore），不会写入外部目录。清除应用数据或更换设备后 Keystore 密钥会失效，手动令牌会回退为自动模式。自动令牌默认明文镜像到 `Android/data/<包名>/files/api_token.txt`（私人发布包为 `com.legado.app.personal`），便于 `adb shell cat` 读取（可在「其它设置」关闭镜像；该文件对同机有存储权限的应用可读）。设置页会显示并可复制当前生效的令牌。
 
-旧 JSON 书源写入接口沿用上述保护规则。搜索和调试 WebSocket 脚本在 Upgrade 握手时使用 `Sec-WebSocket-Protocol: legado, legado.token.<令牌 UTF-8 字节的 base64url，无填充>`，固定协议必须位于第一项。服务端在读取任何 WebSocket 帧前完成验证。浏览器同源状态不作为身份凭据，开启统一登录后网页使用会话 Cookie 和固定协议 `legado`。仅开启访问令牌保护时，网页按需询问令牌并使用上述双协议，令牌只保存在当前页面内存中。
+声明式 JSON 书源写入接口同样适用上述保护规则。搜索和调试 WebSocket 脚本在 Upgrade 握手时使用 `Sec-WebSocket-Protocol: legado, legado.token.<令牌 UTF-8 字节的 base64url，无填充>`，固定协议必须位于第一项。服务端在读取任何 WebSocket 帧前完成验证。浏览器同源状态不作为身份凭据，开启统一登录后网页使用会话 Cookie 和固定协议 `legado`。仅开启访问令牌保护时，网页按需询问令牌并使用上述双协议，令牌只保存在当前页面内存中。
 
 ## 使用
 
@@ -29,16 +29,16 @@
 
 ### Web
 
-以下说明假设您的操作在本机进行，且开放端口为1122。\
-请将示例中的主机和端口替换为 Web 服务通知中的实际地址。
+以下示例使用 Web 服务默认端口 `1122`（对应 WebSocket 默认端口为 `webPort + 1`，即 `1123`）。请将示例中的主机和端口替换为 Web 服务通知中的实际地址。
 
-#### 插入单个书源
+#### 插入单个书源or订阅源
 
 请求BODY内容为`JSON`字符串，  
-格式参考[这个文件](/app/src/main/java/io/legado/app/data/entities/BookSource.kt)
+格式参考[BookSource.kt](app/src/main/java/io/legado/app/data/entities/BookSource.kt)或[RssSource.kt](app/src/main/java/io/legado/app/data/entities/RssSource.kt)
 
 ```
 URL = http://127.0.0.1:1122/saveBookSource
+URL = http://127.0.0.1:1122/saveRssSource
 Method = POST
 ```
 
@@ -82,8 +82,8 @@ URL = http://127.0.0.1:1122/saveRssSources
 Method = POST
 ```
 
-请求BODY内容为`JSON`字符串，\
-格式参考[这个文件](/app/src/main/java/io/legado/app/data/entities/BookSource.kt)，**为数组格式**。
+请求BODY内容为`JSON`字符串，
+格式参考[BookSource.kt](app/src/main/java/io/legado/app/data/entities/BookSource.kt)或[RssSource.kt](app/src/main/java/io/legado/app/data/entities/RssSource.kt)，**为数组格式**。
 
 #### 获取书源
 
@@ -103,13 +103,33 @@ Method = GET
 
 #### 删除多个书源or订阅源
 
-请求BODY内容为`JSON`字符串，  
-格式参考[这个文件](/app/src/main/java/io/legado/app/data/entities/BookSource.kt)，**为数组格式**。
+请求BODY内容为`JSON`字符串，
+格式参考[BookSource.kt](app/src/main/java/io/legado/app/data/entities/BookSource.kt)或[RssSource.kt](app/src/main/java/io/legado/app/data/entities/RssSource.kt)，**为数组格式**。
 
 ```
 URL = http://127.0.0.1:1122/deleteBookSources
 URL = http://127.0.0.1:1122/deleteRssSources
 Method = POST
+```
+
+#### 书源批量校验管理
+
+以下接口在开启“访问令牌保护”时均需携带 `X-Legado-Token`。
+
+```text
+URL = http://127.0.0.1:1122/getBookSourcesForManagement?urls=["url1"]（urls 可选，JSON 数组）
+URL = http://127.0.0.1:1122/getBookSourceCheckStates
+Method = GET
+```
+
+```text
+URL = http://127.0.0.1:1122/startBookSourceCheck
+Method = POST
+Body = { sources: [BookSource], keyword: "可选关键词" }
+
+URL = http://127.0.0.1:1122/stopBookSourceCheck
+Method = POST
+Body = { sessionToken: "当前校验会话令牌" }
 ```
 
 #### 调试源
@@ -158,7 +178,7 @@ X-Legado-Token = 当前访问令牌
 服务提供 13 个工具：`save_source`、`debug_source`、`list_sources`、`get_source`、`delete_sources`、
 `get_http_logs`、`get_http_log`、`set_http_log_recording`、`get_cookies`、`set_cookie`、
 `clear_cookies`、`eval_js`、`check_source`。书源写入、删除、调试、日志开关、Cookie 持久层写入和清理、
-脚本求值及批量校验均可能修改应用状态。`check_source` 会独立保存校验状态、错误详情和响应时间，保留书源分组和备注。
+脚本求值及批量校验均可能修改应用状态；`check_source` 会按当前应用校验配置批量校验书源（单批最多 50 个），独立保存本地校验状态、错误详情和响应时间，保留书源分组和备注。
 校验期间若书源被删除或重新保存，该项会标记为未完成，旧校验结果不会覆盖新记录。
 客户端取消 MCP 请求不会中止已经启动的应用内校验，可在应用的校验通知中手动停止。
 书源全文、未脱敏 Cookie 与已脱敏 HTTP 日志仍可能包含敏感业务数据，请只向可信客户端开放服务。
@@ -176,6 +196,36 @@ X-Legado-Token = 当前访问令牌
 例如 `legado://help/mcpHelp`（[工具说明](app/src/main/assets/web/help/md/mcpHelp.md)）、`legado://help/jsHelp` 和 `legado://help/ruleHelp`。客户端可先列出 resources，再按 URI 读取，
 返回内容使用 UTF-8 和 `text/markdown`，不会修改应用状态。
 
+#### 段评与旧评论会话
+
+段评查询接口直接读取当前书架书籍对应章节的段评数据：
+
+```
+URL = http://127.0.0.1:1122/getReviewSummary?url=书籍URL&index=章节索引
+URL = http://127.0.0.1:1122/getReviewDetail?url=书籍URL&index=章节索引&paraIndex=段落索引&page=1[&paraData=段落数据&cursor=分页游标]
+URL = http://127.0.0.1:1122/getReviewReplies?url=书籍URL&index=章节索引&paraIndex=段落索引&reviewId=评论ID&page=1[&paraData=段落数据]
+Method = GET
+```
+
+旧评论会话接口用于在 Web 阅读页加载书源的旧段评/章评页面。开启“访问令牌保护”时，`/openLegacyReview` 与 `/runLegacyReview` 必须携带请求头 `X-Legado-Token`：
+
+```
+URL = http://127.0.0.1:1122/openLegacyReview
+Method = POST
+Header = X-Legado-Token: <令牌>（开启保护时必填）
+Body = {"url":"书籍URL","index":0,"src":"旧评论链接"}
+响应 data = {"id":"会话ID","nonce":"一次性校验值"}
+
+URL = http://127.0.0.1:1122/runLegacyReview
+Method = POST
+Header = X-Legado-Token: <令牌>（开启保护时必填）
+Body = {"id":"会话ID","script":"待执行脚本"}
+
+URL = http://127.0.0.1:1122/legacyReviewPage?id=会话ID&nonce=一次性校验值
+Method = GET
+说明 = 返回沙箱化的旧评论 HTML 页面（带 CSP 与 Cache-Control: no-store）
+```
+
 #### 获取替换规则
 
 ```
@@ -186,21 +236,21 @@ Method = GET
 #### 替换规则管理
 
 请求BODY内容为`JSON`字符串，  
-替换规则参考[这个文件](/app/src/main/java/io/legado/app/data/entities/ReplaceRule.kt)。
+替换规则参考[这个文件](app/src/main/java/io/legado/app/data/entities/ReplaceRule.kt)。
 
 ##### 删除
 
 ```
 URL = http://127.0.0.1:1122/deleteReplaceRule
 Method = POST
-Body = [ReplaceRule]
+Body = ReplaceRule（单个 JSON 对象）
 ```
 ##### 插入
 
 ```
 URL = http://127.0.0.1:1122/saveReplaceRule
 Method = POST
-Body = [ReplaceRule]
+Body = ReplaceRule（单个 JSON 对象）
 ```
 
 ##### 测试
@@ -210,7 +260,7 @@ Body = [ReplaceRule]
 ```
 URL = http://127.0.0.1:1122/testReplaceRule
 Method = POST
-Body = { rule: [ReplaceRule], text: [String] }
+Body = { rule: ReplaceRule（单个 JSON 对象或 JSON 字符串）, text: String }
 ```
 
 #### 搜索在线书籍
@@ -239,7 +289,7 @@ Headers = X-Legado-Token: <令牌>
 #### 插入书籍
 
 请求BODY内容为`JSON`字符串，  
-格式参考[这个文件](/app/src/main/java/io/legado/app/data/entities/Book.kt)。
+格式参考[这个文件](app/src/main/java/io/legado/app/data/entities/Book.kt)。
 
 ```
 URL = http://127.0.0.1:1122/saveBook
@@ -269,7 +319,16 @@ URL = http://127.0.0.1:1122/getChapterList?url=xxx
 Method = GET
 ```
 
-获取指定图书的章节列表。
+获取指定图书的章节列表（本地无目录缓存时会自动刷新）。
+
+#### 刷新书籍目录
+
+```
+URL = http://127.0.0.1:1122/refreshToc?url=xxx
+Method = GET
+```
+
+强制重新获取并更新指定图书的章节列表。
 
 #### 获取书籍内容
 
@@ -297,10 +356,29 @@ Method = GET
 #### 保存书籍进度
 
 请求BODY内容为`JSON`字符串，  
-格式参考[这个文件](/app/src/main/java/io/legado/app/data/entities/BookProgress.kt)。
+格式参考[这个文件](app/src/main/java/io/legado/app/data/entities/BookProgress.kt)。
 
 ```
 URL = http://127.0.0.1:1122/saveBookProgress
+Method = POST
+```
+
+#### 上传本地书籍
+
+以表单方式上传本地书籍文件到应用书籍目录并导入书架，`fileName` 为安全文件名（不含路径分隔符或控制字符），`fileData` 为上传文件内容。
+
+```text
+URL = http://127.0.0.1:1122/addLocalBook
+Method = POST
+```
+
+#### 读写 Web 阅读界面配置
+
+```text
+URL = http://127.0.0.1:1122/getReadConfig
+Method = GET
+
+URL = http://127.0.0.1:1122/saveReadConfig
 Method = POST
 ```
 
@@ -323,7 +401,7 @@ Method = POST
 
 #### 备份与恢复
 
-`GET /backup` 生成并下载备份 zip（与“局域网发送”使用同一套内容，不包含需要密码的 Cookie 备份）。
+`GET /backup` 生成并下载备份 zip（与“局域网传输”使用同一套内容，不包含需要密码的 Cookie 与源变量备份，也不包含服务器和 WebDAV 配置）。
 
 ```
 URL = http://127.0.0.1:1122/backup
@@ -368,17 +446,17 @@ Body = {"url":"http://nas/backup.zip","restart":false,"mode":"lan"}
 
 以上接口无论「访问令牌保护」是否开启，都必须先配置并携带正确的访问令牌。
 
-### [Content Provider](/app/src/main/java/io/legado/app/api/ReaderProvider.kt)
+### [Content Provider](app/src/main/java/io/legado/app/api/ReaderProvider.kt)
 
 
-* 需声明`io.legado.READ_WRITE`权限
-* `providerHost`为`包名.readerProvider`, 如`io.legado.app.release.readerProvider`,不同包的地址不同,防止冲突安装失败
+* `ReaderProvider` 在 `AndroidManifest.xml` 中以 `android:exported="true"` 导出，未声明自定义权限
+* `providerHost` 为 `包名.readerProvider`，私人发布包为 `com.legado.app.personal.readerProvider`（上游发布包为 `com.legado.app.release.readerProvider`），不同包的地址不同以防止冲突安装失败
 * 以下出现的`providerHost`请自行替换
 
 #### 插入单个书源or订阅源
 
 创建`Key="json"`的`ContentValues`，内容为`JSON`字符串，  
-格式参考[这个文件](/app/src/main/java/io/legado/app/data/entities/BookSource.kt)
+格式参考[这个文件](app/src/main/java/io/legado/app/data/entities/BookSource.kt)
 
 ```
 URL = content://providerHost/bookSource/insert
@@ -389,7 +467,7 @@ Method = insert
 #### 插入多个书源or订阅源
 
 创建`Key="json"`的`ContentValues`，内容为`JSON`字符串，  
-格式参考[这个文件](/app/src/main/java/io/legado/app/data/entities/BookSource.kt)，**为数组格式**。
+格式参考[这个文件](app/src/main/java/io/legado/app/data/entities/BookSource.kt)，**为数组格式**。
 
 ```
 URL = content://providerHost/bookSources/insert
@@ -410,8 +488,7 @@ Method = query
 
 #### 获取所有书源or订阅源
 
-获取APP内的所有订阅源。  
-用`Cursor.getString(0)`取出返回结果。
+获取APP内的所有书源或订阅源，用`Cursor.getString(0)`取出返回结果。
 
 ```
 URL = content://providerHost/bookSources/query
@@ -421,8 +498,7 @@ Method = query
 
 #### 删除多个书源or订阅源
 
-创建`Key="json"`的`ContentValues`，内容为`JSON`字符串，  
-格式参考[这个文件](/app/src/main/java/io/legado/app/data/entities/BookSource.kt)，**为数组格式**。
+通过 `delete` 方法的 `selection` 参数传入 JSON 数组字符串，格式参考[BookSource.kt](app/src/main/java/io/legado/app/data/entities/BookSource.kt)或[RssSource.kt](app/src/main/java/io/legado/app/data/entities/RssSource.kt)。
 
 ```
 URL = content://providerHost/bookSources/delete
@@ -433,7 +509,7 @@ Method = delete
 #### 插入书籍
 
 创建`Key="json"`的`ContentValues`，内容为`JSON`字符串，  
-格式参考[这个文件](/app/src/main/java/io/legado/app/data/entities/Book.kt)。
+格式参考[这个文件](app/src/main/java/io/legado/app/data/entities/Book.kt)。
 
 ```
 URL = content://providerHost/book/insert
@@ -452,11 +528,19 @@ Method = query
 
 #### 获取书籍章节列表
 
-获取指定图书的章节列表。   
-用`Cursor.getString(0)`取出返回结果。
+获取指定图书的章节列表，用`Cursor.getString(0)`取出返回结果。
 
 ```
 URL = content://providerHost/book/chapter/query?url=xxx
+Method = query
+```
+
+#### 刷新书籍目录
+
+强制刷新指定图书的章节列表，用`Cursor.getString(0)`取出返回结果。
+
+```
+URL = content://providerHost/book/refreshToc/query?url=xxx
 Method = query
 ```
 

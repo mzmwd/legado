@@ -2,7 +2,7 @@
 
 ## 使用方法
 
-书源的请求头规则仍使用现有 `proxy` 字段，例如：
+在书源请求头中设置 `proxy` 字段。
 
 ```json
 {
@@ -13,11 +13,11 @@
 
 当没有设置原生 `loginUi`，登录 URL 是 HTTP/HTTPS 网页且请求头含非空 `proxy` 时，点击登录会打开独立的代理登录窗口。登录完成后点击“完成”（关闭窗口也会导出已获得的 Cookie），Cookie 返回主进程后供后续书源请求使用。
 
-无代理书源保持原有 WebView 登录行为；原生 loginUi/v2 和书源脚本继续在主进程运行。
+无代理书源使用主进程 WebView 登录；原生 loginUi/v2 和书源脚本在主进程运行。
 
 ## 支持范围
 
-- Android 9+，并且安装的 WebView 内核支持 AndroidX `PROXY_OVERRIDE` 和 `MULTI_PROFILE`。旧内核会提示更新，不使用共享 Cookie/WebStorage 的不安全回退。
+- Android 9+，并且安装的 WebView 内核支持 AndroidX `PROXY_OVERRIDE` 和 `MULTI_PROFILE`。不支持这些特性的内核会提示更新，不使用共享 Cookie/WebStorage 的不安全回退。
 - 支持**无认证 HTTP、无认证 SOCKS5、HTTP Basic 认证、SOCKS5 用户名/密码认证**。无认证代理保持原生 WebKit 路径；有认证代理自动启用会话内回环转发层。
 - SOCKS4、HTTP Digest/NTLM/Negotiate 代理认证暂不支持；不删除认证、不回退直连。HTTP Basic 按 ISO-8859-1 编码（与当前 OkHttp 默认一致），用户名不能含冒号；SOCKS5 凭据使用 UTF-8，各最多 255 字节。
 - Android 8/8.1 暂不启用代理网页登录，因为平台没有公开的 `WebView.setDataDirectorySuffix`；请使用系统 VPN 或升级系统。禁止回退为主进程全局代理，以免改变其他书源的网络出口。
@@ -37,7 +37,7 @@
 
 ## Cookie 与会话限制
 
-- 延续当前 CookieStore 的可注册域级 Cookie 模型，无法完整保留浏览器 Cookie 的 Domain/Path/Expires/SameSite 等元数据；不同路径同名 Cookie 的精细隔离不在本次范围。
+- 采用当前 CookieStore 的可注册域级 Cookie 模型，无法完整保留浏览器 Cookie 的 Domain/Path/Expires/SameSite 等元数据；同名 Cookie 无法按不同路径精细隔离。
 - 导出初始登录域、书源/已有 Cookie 域及实际页面导航经过的域，子资源仅记录这些域及其子域的有限路径；不收集任意广告/追踪资源域。不会把回传 URL 的 query/fragment 一起带回。
 - 登录窗口异常终止而没有 ActivityResult 时，不覆盖主进程已有 Cookie；用户可能需要重试登录。
 - 每个新窗口创建独立的随机 WebView Profile，再应用主进程 Cookie 快照，隔离 Cookie、localStorage、IndexedDB 等站点数据；localStorage 不是登录结果的回传渠道。依赖 localStorage token 而不使用 Cookie 的站点仍需书源自己的登录脚本。
